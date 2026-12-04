@@ -1,0 +1,16 @@
+{
+  "name": "Franco Driver",
+  "short_name": "Franco",
+  "description": "Aplikasi driver untuk pengiriman minyak PT Patra Logistik",
+  "start_url": "/pengiriman",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#171717",
+  "lang": "id",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
