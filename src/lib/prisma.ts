@@ -11,8 +11,19 @@ function create() {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 }
 
-export const prisma = globalForPrisma.prisma ?? create();
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+/** Klien dibuat saat pertama dipakai, bukan saat modul dimuat, supaya `next build` tidak butuh basis data. */
+function client(): PrismaClient {
+  const c = (globalForPrisma.prisma ??= create());
+  return c;
+}
+
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_t, prop) {
+    const c = client();
+    const v = (c as unknown as Record<string | symbol, unknown>)[prop];
+    return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(c) : v;
+  },
+});
 
 /** Decimal Prisma ke number, null tetap null. */
 export const num = (v: { toString(): string } | null | undefined): number =>
