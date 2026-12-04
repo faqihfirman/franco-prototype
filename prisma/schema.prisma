@@ -1,0 +1,576 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model app_user {
+  id                                                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role_id                                             String           @db.Uuid
+  client_id                                           String?          @db.Uuid
+  site_id                                             String?          @db.Uuid
+  transporter_id                                      String?          @db.Uuid
+  name                                                String           @db.VarChar
+  username                                            String           @unique @db.VarChar
+  password_hash                                       String           @db.VarChar
+  is_active                                           Boolean          @default(true)
+  client                                              client?          @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  role                                                role             @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  site                                                site?            @relation(fields: [site_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transporter                                         transporter?     @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  audit_log                                           audit_log[]
+  bast                                                bast[]
+  delivery_order                                      delivery_order[]
+  document                                            document[]
+  document_file                                       document_file[]
+  driver                                              driver?
+  loading_order                                       loading_order[]
+  ocr_result                                          ocr_result[]
+  purchase_order_purchase_order_created_byToapp_user  purchase_order[] @relation("purchase_order_created_byToapp_user")
+  purchase_order_purchase_order_verified_byToapp_user purchase_order[] @relation("purchase_order_verified_byToapp_user")
+  sales_order                                         sales_order[]
+  signature                                           signature[]
+  so_item                                             so_item[]
+  stock_movement                                      stock_movement[]
+}
+
+model audit_log {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entity_type String   @db.VarChar
+  entity_id   String   @db.Uuid
+  from_status String?  @db.VarChar
+  to_status   String   @db.VarChar
+  actor_id    String   @db.Uuid
+  note        String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  app_user    app_user @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([entity_type, entity_id, created_at], map: "idx_audit_log_entity")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bast {
+  document_id       String          @id @db.Uuid
+  doc_type          doc_type_enum   @default(BAST)
+  bast_date         DateTime        @db.Date
+  recipient_address String?
+  receiver_name     String?         @db.VarChar
+  amount_shipped    Decimal         @db.Decimal
+  amount_received   Decimal?        @db.Decimal
+  amount_loss       Decimal?        @default(dbgenerated("(amount_shipped - amount_received)")) @db.Decimal
+  unit              String          @db.VarChar
+  verified_by       String?         @db.Uuid
+  verified_at       DateTime?       @db.Timestamptz(6)
+  document          document        @relation(fields: [document_id, doc_type], references: [id, doc_type], onDelete: NoAction, onUpdate: NoAction)
+  app_user          app_user?       @relation(fields: [verified_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_movement    stock_movement?
+  @@unique([document_id, doc_type])
+}
+
+model client {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String           @db.VarChar
+  app_user       app_user[]
+  client_branch  client_branch[]
+  invoice        invoice[]
+  purchase_order purchase_order[]
+}
+
+model client_branch {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id      String           @db.Uuid
+  region_id      String           @db.Uuid
+  name           String           @db.VarChar
+  business_model String?          @db.VarChar
+  address        String?
+  email          String?          @db.VarChar
+  phone          String?          @db.VarChar
+  latitude       Decimal?         @db.Decimal
+  longitude      Decimal?         @db.Decimal
+  client         client           @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  region         region           @relation(fields: [region_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_order purchase_order[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model delivery_order {
+  document_id String        @id @db.Uuid
+  doc_type    doc_type_enum @default(DO)
+  issued_by   String        @db.Uuid
+  quantity    Decimal       @db.Decimal
+  unit        String        @db.VarChar
+  document    document      @relation(fields: [document_id, doc_type], references: [id, doc_type], onDelete: NoAction, onUpdate: NoAction)
+  app_user    app_user      @relation(fields: [issued_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([document_id, doc_type])
+}
+
+model document {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doc_type       doc_type_enum
+  doc_number     String          @db.VarChar
+  doc_date       DateTime        @db.Date
+  sales_order_id String          @db.Uuid
+  status         doc_status_enum @default(DRAFT)
+  notes          String?
+  created_by     String          @db.Uuid
+  bast           bast?
+  delivery_order delivery_order?
+  app_user       app_user        @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales_order    sales_order     @relation(fields: [sales_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  document_file  document_file[]
+  loading_order  loading_order?
+  signature      signature[]
+  spp            spp?
+
+  @@unique([doc_type, doc_number])
+  @@unique([id, doc_type])
+  @@index([sales_order_id], map: "idx_document_so")
+}
+
+model document_file {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document_id     String           @db.Uuid
+  file_name       String           @db.VarChar
+  file_url        String
+  mime_type       String?          @db.VarChar
+  file_size_bytes BigInt?
+  source          file_source_enum
+  uploaded_by     String?          @db.Uuid
+  uploaded_at     DateTime         @default(now()) @db.Timestamptz(6)
+  document        document         @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user        app_user?        @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ocr_result      ocr_result[]
+
+  @@index([document_id], map: "idx_document_file_doc")
+}
+
+model driver {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transporter_id String      @db.Uuid
+  user_id        String?     @unique @db.Uuid
+  name           String      @db.VarChar
+  phone          String?     @db.VarChar
+  transporter    transporter @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user       app_user?   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shipment       shipment[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_number String              @unique @db.VarChar
+  invoice_type   invoice_type_enum
+  client_id      String?             @db.Uuid
+  transporter_id String?             @db.Uuid
+  period_start   DateTime            @db.Date
+  period_end     DateTime            @db.Date
+  issued_at      DateTime?           @db.Timestamptz(6)
+  total_amount   Decimal             @default(0) @db.Decimal
+  status         invoice_status_enum @default(DRAFT)
+  client         client?             @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transporter    transporter?        @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  invoice_item   invoice_item[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice_item {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id     String      @db.Uuid
+  sales_order_id String      @db.Uuid
+  description    String?     @db.VarChar
+  quantity       Decimal     @db.Decimal
+  unit_price     Decimal     @db.Decimal
+  amount         Decimal?    @default(dbgenerated("(quantity * unit_price)")) @db.Decimal
+  invoice        invoice     @relation(fields: [invoice_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales_order    sales_order @relation(fields: [sales_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([invoice_id], map: "idx_invoice_item_invoice")
+  @@index([sales_order_id], map: "idx_invoice_item_so")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model loading_order {
+  document_id      String        @id @db.Uuid
+  doc_type         doc_type_enum @default(LO)
+  issued_by        String        @db.Uuid
+  stock_checked_at DateTime?     @db.Timestamptz(6)
+  quantity         Decimal       @db.Decimal
+  unit             String        @db.VarChar
+  document         document      @relation(fields: [document_id, doc_type], references: [id, doc_type], onDelete: NoAction, onUpdate: NoAction)
+  app_user         app_user      @relation(fields: [issued_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([document_id, doc_type])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model oat_price {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  site_id        String      @db.Uuid
+  sku_id         String      @db.Uuid
+  transporter_id String      @db.Uuid
+  price          Decimal     @db.Decimal
+  valid_from     DateTime    @db.Date
+  valid_until    DateTime?   @db.Date
+  site           site        @relation(fields: [site_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sku            sku         @relation(fields: [sku_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transporter    transporter @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ocr_result {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document_file_id String          @db.Uuid
+  status           ocr_status_enum @default(PENDING)
+  raw_text         String?
+  extracted_data   Json?
+  confidence       Decimal?        @db.Decimal
+  reviewed_by      String?         @db.Uuid
+  reviewed_at      DateTime?       @db.Timestamptz(6)
+  processed_at     DateTime?       @db.Timestamptz(6)
+  attempt_count    Int             @default(0)
+  last_error       String?
+  document_file    document_file   @relation(fields: [document_file_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user         app_user?       @relation(fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model po_item {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  po_id          String         @db.Uuid
+  sku_id         String         @db.Uuid
+  price_id       String?        @db.Uuid
+  quantity       Decimal        @db.Decimal
+  unit           String         @db.VarChar
+  unit_price     Decimal?       @db.Decimal
+  purchase_order purchase_order @relation(fields: [po_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  price          price?         @relation(fields: [price_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sku            sku            @relation(fields: [sku_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  so_item        so_item[]
+
+  @@index([po_id], map: "idx_po_item_po")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model price {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sku_id      String    @db.Uuid
+  price       Decimal   @db.Decimal
+  valid_from  DateTime  @db.Date
+  valid_until DateTime? @db.Date
+  po_item     po_item[]
+  sku         sku       @relation(fields: [sku_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model purchase_order {
+  id                                            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  po_number                                     String             @unique @db.VarChar
+  po_date                                       DateTime           @db.Date
+  order_channel                                 order_channel_enum
+  transaction_type                              String?            @db.VarChar
+  client_id                                     String             @db.Uuid
+  client_branch_id                              String             @db.Uuid
+  site_id                                       String             @db.Uuid
+  recipient_name                                String?            @db.VarChar
+  recipient_phone                               String?            @db.VarChar
+  recipient_address                             String?
+  status                                        po_status_enum     @default(SUBMITTED)
+  notes                                         String?
+  verified_by                                   String?            @db.Uuid
+  verified_at                                   DateTime?          @db.Timestamptz(6)
+  created_by                                    String             @db.Uuid
+  po_item                                       po_item[]
+  client_branch                                 client_branch      @relation(fields: [client_branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  client                                        client             @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user_purchase_order_created_byToapp_user  app_user           @relation("purchase_order_created_byToapp_user", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  site                                          site               @relation(fields: [site_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user_purchase_order_verified_byToapp_user app_user?          @relation("purchase_order_verified_byToapp_user", fields: [verified_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales_order                                   sales_order[]
+
+  @@index([client_id], map: "idx_po_client_id")
+  @@index([po_date], map: "idx_po_po_date")
+  @@index([status], map: "idx_po_status")
+}
+
+model region {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String          @unique @db.VarChar
+  client_branch client_branch[]
+  site          site[]
+}
+
+model role {
+  id       String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code     String     @unique @db.VarChar
+  name     String     @db.VarChar
+  app_user app_user[]
+}
+
+model sales_order {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  so_number      String         @unique @db.VarChar
+  po_id          String         @db.Uuid
+  site_id        String         @db.Uuid
+  transporter_id String         @db.Uuid
+  status         so_status_enum @default(CREATED)
+  created_by     String         @db.Uuid
+  document       document[]
+  invoice_item   invoice_item[]
+  app_user       app_user       @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_order purchase_order @relation(fields: [po_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  site           site           @relation(fields: [site_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transporter    transporter    @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shipment       shipment?
+  so_item        so_item[]
+
+  @@index([po_id], map: "idx_sales_order_po")
+}
+
+model shipment {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sales_order_id String               @unique @db.Uuid
+  driver_id      String               @db.Uuid
+  vehicle_id     String               @db.Uuid
+  status         shipment_status_enum @default(ASSIGNED)
+  accepted_at    DateTime?            @db.Timestamptz(6)
+  started_at     DateTime?            @db.Timestamptz(6)
+  ended_at       DateTime?            @db.Timestamptz(6)
+  driver         driver               @relation(fields: [driver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales_order    sales_order          @relation(fields: [sales_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vehicle        vehicle              @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tracking_log   tracking_log[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model signature {
+  id           String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document_id  String                @db.Uuid
+  signer_id    String                @db.Uuid
+  provider     String                @db.VarChar
+  provider_ref String?               @db.VarChar
+  status       signature_status_enum @default(PENDING)
+  signed_at    DateTime?             @db.Timestamptz(6)
+  document     document              @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user     app_user              @relation(fields: [signer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([document_id], map: "idx_signature_doc")
+}
+
+model site {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  region_id      String           @db.Uuid
+  code           String           @unique @db.VarChar
+  name           String           @db.VarChar
+  site_type      site_type_enum
+  address        String?
+  latitude       Decimal?         @db.Decimal
+  longitude      Decimal?         @db.Decimal
+  app_user       app_user[]
+  oat_price      oat_price[]
+  purchase_order purchase_order[]
+  sales_order    sales_order[]
+  region         region           @relation(fields: [region_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_balance  stock_balance[]
+}
+
+model sku {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String                @unique @db.VarChar
+  name          String                @db.VarChar
+  category      product_category_enum
+  unit          String                @db.VarChar
+  oat_price     oat_price[]
+  po_item       po_item[]
+  price         price[]
+  stock_balance stock_balance[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model so_item {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sales_order_id String      @db.Uuid
+  po_item_id     String      @db.Uuid
+  quantity       Decimal     @db.Decimal
+  unit           String      @db.VarChar
+  unit_price     Decimal     @db.Decimal
+  oat_price      Decimal     @db.Decimal
+  verified_by    String?     @db.Uuid
+  po_item        po_item     @relation(fields: [po_item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales_order    sales_order @relation(fields: [sales_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user       app_user?   @relation(fields: [verified_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([sales_order_id], map: "idx_so_item_so")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model spp {
+  document_id String        @id @db.Uuid
+  doc_type    doc_type_enum @default(SPP)
+  quantity    Decimal       @db.Decimal
+  unit        String        @db.VarChar
+  document    document      @relation(fields: [document_id, doc_type], references: [id, doc_type], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([document_id, doc_type])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model stock_balance {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  site_id        String           @db.Uuid
+  sku_id         String           @db.Uuid
+  quantity       Decimal          @default(0) @db.Decimal
+  min_quantity   Decimal          @default(0) @db.Decimal
+  capacity       Decimal?         @db.Decimal
+  updated_at     DateTime         @default(now()) @db.Timestamptz(6)
+  site           site             @relation(fields: [site_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sku            sku              @relation(fields: [sku_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_movement stock_movement[]
+
+  @@unique([site_id, sku_id], map: "uq_stock_balance_site_sku")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model stock_movement {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stock_balance_id String             @db.Uuid
+  movement_type    movement_type_enum
+  quantity         Decimal            @db.Decimal
+  balance_after    Decimal            @db.Decimal
+  bast_document_id String?            @unique(map: "uq_stock_movement_bast_out", where: raw("(movement_type = 'OUT'::movement_type_enum)")) @db.Uuid
+  notes            String?
+  created_by       String?            @db.Uuid
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  bast             bast?              @relation(fields: [bast_document_id], references: [document_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user         app_user?          @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_balance    stock_balance      @relation(fields: [stock_balance_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([stock_balance_id, created_at], map: "idx_stock_movement_balance")
+}
+
+model tracking_log {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shipment_id String   @db.Uuid
+  latitude    Decimal  @db.Decimal
+  longitude   Decimal  @db.Decimal
+  speed_kmh   Decimal? @db.Decimal
+  recorded_at DateTime @default(now()) @db.Timestamptz(6)
+  shipment    shipment @relation(fields: [shipment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([shipment_id, recorded_at], map: "idx_tracking_log_shipment")
+}
+
+model transporter {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String        @db.VarChar
+  address     String?
+  email       String?       @db.VarChar
+  phone       String?       @db.VarChar
+  fax         String?       @db.VarChar
+  logo_url    String?
+  app_user    app_user[]
+  driver      driver[]
+  invoice     invoice[]
+  oat_price   oat_price[]
+  sales_order sales_order[]
+  vehicle     vehicle[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vehicle {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transporter_id String      @db.Uuid
+  plate_number   String      @unique @db.VarChar
+  vehicle_type   String?     @db.VarChar
+  capacity_liter Decimal?    @db.Decimal
+  shipment       shipment[]
+  transporter    transporter @relation(fields: [transporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+enum doc_status_enum {
+  DRAFT
+  ISSUED
+  CANCELLED
+}
+
+enum doc_type_enum {
+  LO
+  SPP
+  DO
+  BAST
+}
+
+enum file_source_enum {
+  DRIVER_UPLOAD
+  FOREMAN_UPLOAD
+  SYSTEM_GENERATED
+}
+
+enum invoice_status_enum {
+  DRAFT
+  ISSUED
+  PAID
+}
+
+enum invoice_type_enum {
+  CLIENT
+  TRANSPORTER
+}
+
+enum movement_type_enum {
+  IN
+  OUT
+}
+
+enum ocr_status_enum {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REVIEWED
+}
+
+enum order_channel_enum {
+  DIGITAL
+  MANUAL
+}
+
+enum po_status_enum {
+  SUBMITTED
+  VERIFIED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+enum product_category_enum {
+  BBM
+  AVTUR
+  PELUMAS
+}
+
+enum shipment_status_enum {
+  ASSIGNED
+  ACCEPTED
+  STARTED
+  COMPLETED
+}
+
+enum signature_status_enum {
+  PENDING
+  SIGNED
+  FAILED
+}
+
+enum site_type_enum {
+  DEPOT
+  TERMINAL
+  AIRPORT_DEPOT
+}
+
+enum so_status_enum {
+  CREATED
+  LOADED
+  COMPLETED
+  CANCELLED
+}
