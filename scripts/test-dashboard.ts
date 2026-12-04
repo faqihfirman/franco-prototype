@@ -23,7 +23,8 @@ async function login(username: string) {
   absorb(r);
   return async (path: string) => { const res = await fetch(`${BASE}${path}`, { redirect: "manual", headers: { cookie: cookie() } }); return { status: res.status, text: (await res.text()).replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") }; };
 }
-const count = (text: string, label: string) => Number(new RegExp(`${label} (\\d+)`).exec(text)?.[1] ?? NaN);
+// Baris corong: "<label> [N macet] <jumlah> <persen>%". Penanda macet opsional dan dilewati.
+const count = (text: string, label: string) => Number(new RegExp(`${label} (?:\\d+ macet )?(\\d+)`).exec(text)?.[1] ?? NaN);
 
 async function main() {
   const today = (await prisma.$queryRaw<{ d: string }[]>`SELECT to_char((now() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS d`)[0].d;
